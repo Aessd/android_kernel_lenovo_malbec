@@ -253,7 +253,7 @@ int hall_do_init(void)
     }
 
     spin_lock_init(&hall_data.spin_pogo);
-    ret = request_threaded_irq(hall_data.irq_pogo, NULL, pogo_hall_irq_func, IRQF_TRIGGER_LOW | IRQF_ONESHOT, "hall_irq_pogo", &hall_data);
+    ret = request_threaded_irq(hall_data.irq_pogo, NULL, pogo_hall_irq_func, IRQF_TRIGGER_LOW | IRQF_ONESHOT | IRQF_SHARED, "hall_irq_pogo", &hall_data);
     if (!ret) {
         enable_irq_wake(hall_data.irq_pogo);
         LOG_INFO("enable irq_pogo wake\n");

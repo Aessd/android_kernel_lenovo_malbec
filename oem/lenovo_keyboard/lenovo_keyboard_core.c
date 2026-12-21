@@ -1250,7 +1250,7 @@ static int lenovo_kb_plug_irq_config(struct lenovo_keyboard_data *core)
 
 	ret = devm_request_threaded_irq(&device->dev, core->plug_irq,
 					lenovo_kb_plug_irq_handler, NULL,
-					IRQF_TRIGGER_LOW | IRQF_ONESHOT,
+					IRQF_TRIGGER_LOW | IRQF_ONESHOT | IRQF_SHARED,
 					"keyboard_plug_irq", core);
 	if (ret < 0) {
 		kb_err("request irq failed : %d\n", core->plug_irq);
