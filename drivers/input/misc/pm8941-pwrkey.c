@@ -81,6 +81,8 @@ struct pm8941_pwrkey {
 	ktime_t sw_debounce_end_time;
 	bool last_status;
 	const struct pm8941_data *data;
+	struct delayed_work pmic_pwrkey_timeout_handler;
+	bool forced_shutdown_sts;
 };
 
 static int pm8941_reboot_notify(struct notifier_block *nb,
@@ -145,6 +147,18 @@ static int pm8941_reboot_notify(struct notifier_block *nb,
 	return NOTIFY_DONE;
 }
 
+static void pmic_pwrkey_timeout_handler(struct work_struct *work)
+{
+	struct pm8941_pwrkey *pwrkey = container_of(work, struct pm8941_pwrkey,
+			pmic_pwrkey_timeout_handler.work);
+
+	dev_info(pwrkey->dev, "%s forced_shutdown_sts:%d\n",
+	        pwrkey->input->name, pwrkey->forced_shutdown_sts);
+
+	if (pwrkey->forced_shutdown_sts)
+		kernel_power_off();
+}
+
 static irqreturn_t pm8941_pwrkey_irq(int irq, void *_data)
 {
 	struct pm8941_pwrkey *pwrkey = _data;
@@ -163,6 +177,9 @@ static irqreturn_t pm8941_pwrkey_irq(int irq, void *_data)
 	err = regmap_read(pwrkey->regmap, pwrkey->baseaddr + PON_RT_STS, &sts);
 	if (err)
 		return IRQ_HANDLED;
+
+	pwrkey->forced_shutdown_sts =
+	        !!((sts & PON_GEN3_RESIN_N_SET) && (sts & PON_GEN3_KPDPWR_N_SET));
 
 	sts &= pwrkey->data->status_bit;
 
@@ -183,6 +200,14 @@ static irqreturn_t pm8941_pwrkey_irq(int irq, void *_data)
 	input_report_key(pwrkey->input, pwrkey->code, sts);
 	input_sync(pwrkey->input);
 
+	if (strstr(pwrkey->input->name, "pmic_pwrkey") || strstr(pwrkey->input->name, "pmic_resin")) {
+		if (pwrkey->forced_shutdown_sts)
+			schedule_delayed_work(&pwrkey->pmic_pwrkey_timeout_handler,
+						msecs_to_jiffies(6200));
+		else {
+			cancel_delayed_work(&pwrkey->pmic_pwrkey_timeout_handler);
+		}
+	}
 	return IRQ_HANDLED;
 }
 
@@ -268,6 +293,10 @@ static int pm8941_pwrkey_probe(struct platform_device *pdev)
 
 	pwrkey->dev = &pdev->dev;
 	pwrkey->data = of_device_get_match_data(&pdev->dev);
+	if (!pwrkey->data) {
+		dev_err(&pdev->dev, "match data not found\n");
+		return -ENODEV;
+	}
 
 	parent = pdev->dev.parent;
 	regmap_node = pdev->dev.of_node;
@@ -336,6 +365,12 @@ static int pm8941_pwrkey_probe(struct platform_device *pdev)
 
 	pwrkey->input->name = pwrkey->data->name;
 	pwrkey->input->phys = pwrkey->data->phys;
+
+	if (strstr(pwrkey->input->name, "pmic_pwrkey") ||
+	    strstr(pwrkey->input->name, "pmic_resin")) {
+		INIT_DELAYED_WORK(&pwrkey->pmic_pwrkey_timeout_handler,
+		        pmic_pwrkey_timeout_handler);
+	}
 
 	if (pwrkey->data->supports_debounce_config) {
 		if (pwrkey->subtype >= PON_SUBTYPE_GEN2_PRIMARY) {
