@@ -19,7 +19,9 @@
 #include "pd.h"
 
 static DEFINE_IDA(typec_index_ida);
-
+//Malbec code for MALBECW-27 by db at 2025/08/13 start
+extern int export_usb_speed;
+//Malbec code for MALBECW-27 by db at 2025/08/13 end
 struct class typec_class = {
 	.name = "typec",
 };
@@ -1654,7 +1656,14 @@ static ssize_t usb_typec_revision_show(struct device *dev,
 	return sprintf(buf, "%d.%d\n", (rev >> 8) & 0xff, (rev >> 4) & 0xf);
 }
 static DEVICE_ATTR_RO(usb_typec_revision);
-
+//Malbec code for MALBECW-27 by db at 2025/08/13 start
+static ssize_t usb_otg_speed_show(struct device *dev,
+				 struct device_attribute *attr, char *buf)
+{
+	return sprintf(buf, "%d\n", export_usb_speed);
+}
+static DEVICE_ATTR_RO(usb_otg_speed);
+//Malbec code for MALBECW-27 by db at 2025/08/13 end
 static ssize_t usb_power_delivery_revision_show(struct device *dev,
 						struct device_attribute *attr,
 						char *buf)
@@ -1695,6 +1704,9 @@ static struct attribute *typec_attrs[] = {
 	&dev_attr_supported_accessory_modes.attr,
 	&dev_attr_usb_power_delivery_revision.attr,
 	&dev_attr_usb_typec_revision.attr,
+//Malbec code for MALBECW-27 by db at 2025/08/13 start
+	&dev_attr_usb_otg_speed.attr,
+//Malbec code for MALBECW-27 by db at 2025/08/13 start
 	&dev_attr_vconn_source.attr,
 	&dev_attr_port_type.attr,
 	&dev_attr_orientation.attr,

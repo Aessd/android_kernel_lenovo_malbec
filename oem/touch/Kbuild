@@ -1,0 +1,4 @@
+ifdef CONFIG_OEM_TOUCH
+	obj-y += NVT_Touch_HostDL/
+endif
+

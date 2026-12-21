@@ -1,0 +1,15 @@
+menu "Lenovo hyper schedule"
+
+config LENOVO_HYPER_SCHED
+        tristate "Lenovo hyper schedule support"
+        default n
+        help
+            If you want Lenovo hyper sched support,you should say Y or M here.
+
+config LENOVO_HYPER_THREAD
+        bool "LENOVO HYPER THREAD fuction support"
+        default y
+        help
+            If you want Lenovo hyper thread sched support,you should say Y here.
+
+endmenu

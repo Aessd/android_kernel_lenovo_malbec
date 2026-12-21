@@ -2,3 +2,6 @@
 
 obj-$(CONFIG_USB_REDRIVER)	+= redriver.o
 obj-$(CONFIG_USB_REDRIVER_NB7VPQ904M)	+= nb7vpq904m.o
+#Malbec code for MALBECW-27 by db at 2025/08/13 start
+obj-$(CONFIG_USB_REDRIVER_PS5169)  += ps5169.o
+#Malbec code for MALBECW-27 by db at 2025/08/13 end

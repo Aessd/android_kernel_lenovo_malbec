@@ -265,11 +265,13 @@ def define_sun():
         "drivers/thermal/qcom/thermal_config.ko",
         "drivers/thermal/qcom/thermal_pause.ko",
         "drivers/tty/hvc/hvc_gunyah.ko",
+        "oem/lenovo_keyboard/lenovo_keyboard.ko",
         "drivers/tty/serial/msm_geni_serial.ko",
         "drivers/ufs/host/ufs-qcom.ko",
         "drivers/ufs/host/ufshcd-crypto-qti.ko",
         "drivers/uio/msm_sharedmem/msm_sharedmem.ko",
         "drivers/usb/dwc3/dwc3-msm.ko",
+        "drivers/misc/tinno_kallsyms.ko",
         "drivers/usb/gadget/function/f_fs_ipc_log.ko",
         "drivers/usb/gadget/function/usb_f_ccid.ko",
         "drivers/usb/gadget/function/usb_f_cdev.ko",
@@ -297,6 +299,7 @@ def define_sun():
         "drivers/virt/gunyah/gh_virt_wdt.ko",
         "drivers/virt/gunyah/gunyah_loader.ko",
         "kernel/msm_sysstats.ko",
+        "kernel/sched/lenovohypersched/lenovohyperSched.ko",
         "kernel/sched/walt/sched-walt.ko",
         "kernel/trace/qcom_ipc_logging.ko",
         "net/mac80211/mac80211.ko",
@@ -308,7 +311,11 @@ def define_sun():
         "net/wireless/cfg80211.ko",
         "sound/soc/codecs/snd-soc-hdmi-codec.ko",
         "sound/usb/snd-usb-audio-qmi.ko",
+        "oem/touch/NVT_Touch_HostDL/nvt_touch.ko",
+        "drivers/net/phy/tn_smsc.ko",
+        "drivers/net/tn_mii.ko",
         "drivers/net/usb/smsc95xx.ko",
+        "drivers/net/usb/tn_usbnet.ko",
     ]
 
     _sun_consolidate_in_tree_modules = _sun_in_tree_modules + [

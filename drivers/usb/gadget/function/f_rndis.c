@@ -910,7 +910,9 @@ static struct usb_function_instance *rndis_alloc_inst(void)
 
 	mutex_init(&opts->lock);
 	opts->func_inst.free_func_inst = rndis_free_inst;
-	opts->net = gether_setup_default();
+	/* TN Begin modified by luxj5/860715 20250925 CR/MALBECW-145 */
+	opts->net = gether_setup_name_default("rndis");// gether_setup_default();
+	/* TN End modified by luxj5/860715 20250925 CR/MALBECW-145 */
 	if (IS_ERR(opts->net)) {
 		struct net_device *net = opts->net;
 		kfree(opts);

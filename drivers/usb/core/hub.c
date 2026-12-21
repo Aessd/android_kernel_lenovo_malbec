@@ -67,6 +67,11 @@
  */
 #define USB_SHORT_SET_ADDRESS_REQ_TIMEOUT	500  /* ms */
 
+//Malbec code for MALBECW-27 by db at 2025/08/13 start
+int export_usb_speed = 0;
+EXPORT_SYMBOL(export_usb_speed);
+//Malbec code for MALBECW-27 by db at 2025/08/13 end
+
 /*
  * Give SS hubs 200ms time after wake to train downstream links before
  * assuming no port activity and allowing hub to runtime suspend back.
@@ -1812,7 +1817,9 @@ static void hub_disconnect(struct usb_interface *intf)
 
 	if (hub->quirk_disable_autosuspend)
 		usb_autopm_put_interface(intf);
-
+//Malbec code for MALBECW-27 by db at 2025/08/13 start
+	export_usb_speed = 0;
+//Malbec code for MALBECW-27 by db at 2025/08/13 end
 	onboard_hub_destroy_pdevs(&hub->onboard_hub_devs);
 
 	hub_put(hub);
@@ -5187,6 +5194,9 @@ hub_port_init(struct usb_hub *hub, struct usb_device *udev, int port1,
 		hcd->driver->update_device(hcd, udev);
 	hub_set_initial_usb2_lpm_policy(udev);
 fail:
+//Malbec code for MALBECW-27 by db at 2025/08/13 start
+	export_usb_speed = udev->speed;
+//Malbec code for MALBECW-27 by db at 2025/08/13 start
 	if (retval) {
 		hub_port_disable(hub, port1, 0);
 		update_devnum(udev, devnum);	/* for disconnect processing */

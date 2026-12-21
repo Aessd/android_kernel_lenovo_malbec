@@ -1,0 +1,10 @@
+ifdef CONFIG_OEM_TOUCH
+	TOUCH_OBJS += nt36xxx.o
+	TOUCH_OBJS += nt36xxx_fw_update.o
+	TOUCH_OBJS += nt36xxx_ext_proc.o
+	TOUCH_OBJS += nt36xxx_mp_ctrlram.o
+	TOUCH_OBJS += nt36xxx_platform.o
+endif
+
+obj-$(CONFIG_OEM_TOUCH) += nvt_touch.o
+nvt_touch-y := $(TOUCH_OBJS)

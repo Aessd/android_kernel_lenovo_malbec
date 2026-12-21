@@ -563,6 +563,11 @@ USERINCLUDE    := \
                 -include $(srctree)/include/linux/compiler-version.h \
                 -include $(srctree)/include/linux/kconfig.h
 
+USERINCLUDE    += -I$(srctree)/oem/devinfo/
+# TN Begin modified by luxj5/860715 20250825 CR/MALBECW-691
+USERINCLUDE    += -I$(srctree)/oem/bm_ulog/
+# TN End modified by luxj5/860715 20250825 CR/MALBECW-691
+
 # Use LINUXINCLUDE when you must reference the include/ directory.
 # Needed to be compatible with the O= option
 LINUXINCLUDE    := \
@@ -764,6 +769,7 @@ ifeq ($(KBUILD_EXTMOD),)
 core-y		:=
 drivers-y	:=
 libs-y		:= lib/
+drivers-$(CONFIG_OEM_PROJECT) += oem/
 endif # KBUILD_EXTMOD
 
 ifndef KBUILD_MIXED_TREE

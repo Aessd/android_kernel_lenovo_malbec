@@ -25,6 +25,9 @@
 #include <net/selftests.h>
 
 #include "smsc95xx.h"
+/* TN Begin modified by luxj5/860715 20251110 CR/MALBECW-2505 */
+#include "tn_usbnet.h"
+/* TN End modified by luxj5/860715 20251110 CR/MALBECW-2505 */
 
 #define SMSC_CHIPNAME			"smsc95xx"
 #define SMSC_DRIVER_VERSION		"2.0.0"
@@ -79,6 +82,66 @@ static bool turbo_mode = true;
 module_param(turbo_mode, bool, 0644);
 MODULE_PARM_DESC(turbo_mode, "Enable multiple frames per Rx transaction");
 
+/* TN Begin modified by luxj5/860715 20251110 CR/MALBECW-2505 */
+typedef int (*platform_get_ethdev_address_t) (struct device *dev, struct net_device *netdev);
+platform_get_ethdev_address_t tn_platform_get_ethdev_address = NULL;
+
+typedef struct fwnode_handle * (*__irq_domain_alloc_fwnode_t)(unsigned int type, int id,
+						const char *name,
+						phys_addr_t *pa);
+__irq_domain_alloc_fwnode_t tn_irq_domain_alloc_fwnode = NULL;
+
+struct irq_chip *tn_dummy_irq_chip = NULL;
+
+typedef void (*irq_domain_free_fwnode_t) (struct fwnode_handle *fwnode);
+irq_domain_free_fwnode_t tn_irq_domain_free_fwnode = NULL;
+
+typedef void (*phy_get_pause_t)(struct phy_device *phydev, bool *tx_pause, bool *rx_pause);
+phy_get_pause_t tn_phy_get_pause = NULL;
+
+#ifdef CONFIG_KPROBES
+static unsigned long (*g_kallsyms_lookup_name)(const char *name);
+
+static int __nocfi tn_get_kallsyms(void)
+{
+	struct kprobe kp;
+	int ret;
+
+	memset(&kp, 0, sizeof(kp));
+	kp.symbol_name = "kallsyms_lookup_name";
+	kp.pre_handler = NULL;
+	kp.addr = NULL;
+	ret = register_kprobe(&kp);
+	if (ret < 0) {
+		pr_err("register kallsyms_lookup_name kporbe failed!, ret = %d\n", ret);
+		return ret;
+	}
+	g_kallsyms_lookup_name = (unsigned long (*)(const char *))((unsigned long)kp.addr);
+	if (!g_kallsyms_lookup_name)
+		pr_err("g_kallsyms_lookup_name is null\n");
+	unregister_kprobe(&kp);
+	return 0;
+}
+#endif
+
+unsigned long __nocfi tn_kallsyms_lookup_name(const char *name)
+{
+	pr_info("%s: %s\n", __func__, name);
+#ifdef CONFIG_KPROBES
+	pr_info("%s: by g_kallsyms_lookup_name!\n", __func__);
+	if (unlikely(!g_kallsyms_lookup_name)) {
+		pr_err("%s: g_kallsyms_lookup_name not init\n", __func__);
+		return 0;
+	}
+	return g_kallsyms_lookup_name(name);
+#else
+	pr_info("%s: by orgin kallsyms_lookup_name!\n", __func__);
+	return kallsyms_lookup_name(name);
+#endif
+}
+EXPORT_SYMBOL_GPL(tn_kallsyms_lookup_name);
+/* TN End modified by luxj5/860715 20251110 CR/MALBECW-2505 */
+
 static int __must_check smsc95xx_read_reg(struct usbnet *dev, u32 index,
 					  u32 *data)
 {
@@ -87,10 +150,12 @@ static int __must_check smsc95xx_read_reg(struct usbnet *dev, u32 index,
 	int ret;
 	int (*fn)(struct usbnet *, u8, u8, u16, u16, void *, u16);
 
+/* TN Begin modified by luxj5/860715 20251110 CR/MALBECW-2505 */
 	if (current != pdata->pm_task)
-		fn = usbnet_read_cmd;
+		fn = tn_usbnet_read_cmd;
 	else
-		fn = usbnet_read_cmd_nopm;
+		fn = tn_usbnet_read_cmd_nopm;
+/* TN End modified by luxj5/860715 20251110 CR/MALBECW-2505 */
 
 	ret = fn(dev, USB_VENDOR_REQUEST_READ_REGISTER, USB_DIR_IN
 		 | USB_TYPE_VENDOR | USB_RECIP_DEVICE,
@@ -118,10 +183,12 @@ static int __must_check smsc95xx_write_reg(struct usbnet *dev, u32 index,
 	int ret;
 	int (*fn)(struct usbnet *, u8, u8, u16, u16, const void *, u16);
 
+/* TN Begin modified by luxj5/860715 20251110 CR/MALBECW-2505 */
 	if (current != pdata->pm_task)
-		fn = usbnet_write_cmd;
+		fn = tn_usbnet_write_cmd;
 	else
-		fn = usbnet_write_cmd_nopm;
+		fn = tn_usbnet_write_cmd_nopm;
+/* TN End modified by luxj5/860715 20251110 CR/MALBECW-2505 */
 
 	buf = data;
 	cpu_to_le32s(&buf);
@@ -458,10 +525,12 @@ static int __must_check smsc95xx_write_reg_async(struct usbnet *dev, u16 index,
 	buf = data;
 	cpu_to_le32s(&buf);
 
-	ret = usbnet_write_cmd_async(dev, USB_VENDOR_REQUEST_WRITE_REGISTER,
+/* TN Begin modified by luxj5/860715 20251110 CR/MALBECW-2505 */
+	ret = tn_usbnet_write_cmd_async(dev, USB_VENDOR_REQUEST_WRITE_REGISTER,
 				     USB_DIR_OUT | USB_TYPE_VENDOR |
 				     USB_RECIP_DEVICE,
 				     0, index, &buf, size);
+/* TN End modified by luxj5/860715 20251110 CR/MALBECW-2505 */
 	if (ret < 0)
 		netdev_warn(dev->net, "Error write async cmd, sts=%d\n",
 			    ret);
@@ -540,14 +609,31 @@ static int smsc95xx_phy_update_flowcontrol(struct usbnet *dev)
 	u32 flow = 0, afc_cfg;
 	struct smsc95xx_priv *pdata = dev->driver_priv;
 	bool tx_pause, rx_pause;
+/* TN Begin modified by luxj5/860715 20251110 CR/MALBECW-2505 */
+	static unsigned long var = 0;
 
 	int ret = smsc95xx_read_reg(dev, AFC_CFG, &afc_cfg);
 	if (ret < 0)
 		return ret;
 
-	if (pdata->phydev->duplex == DUPLEX_FULL) {
-		phy_get_pause(pdata->phydev, &tx_pause, &rx_pause);
+	if (var == 0) {
+		var = tn_kallsyms_lookup_name("phy_get_pause");
+		if (unlikely(!var)) {
+			netif_dbg(dev, ifup, dev->net, "look up phy_get_pause failed!\n");
+			return 0;
+		} else {
+			tn_phy_get_pause = (phy_get_pause_t)var;
+		}
+	}
 
+	if (IS_ERR(tn_phy_get_pause) || !tn_phy_get_pause) {
+		netif_dbg(dev, ifup, dev->net, "tn_phy_get_pause is err\n");
+		return 0;
+	}
+
+	if (pdata->phydev->duplex == DUPLEX_FULL) {
+		tn_phy_get_pause(pdata->phydev, &tx_pause, &rx_pause);
+/* TN End modified by luxj5/860715 20251110 CR/MALBECW-2505 */
 		if (rx_pause)
 			flow = 0xFFFF0002;
 
@@ -775,9 +861,11 @@ static int smsc95xx_ethtool_get_sset_count(struct net_device *ndev, int sset)
 static const struct ethtool_ops smsc95xx_ethtool_ops = {
 	.get_link	= smsc95xx_get_link,
 	.nway_reset	= phy_ethtool_nway_reset,
-	.get_drvinfo	= usbnet_get_drvinfo,
-	.get_msglevel	= usbnet_get_msglevel,
-	.set_msglevel	= usbnet_set_msglevel,
+/* TN Begin modified by luxj5/860715 20251110 CR/MALBECW-2505 */
+	.get_drvinfo	= tn_usbnet_get_drvinfo,
+	.get_msglevel	= tn_usbnet_get_msglevel,
+	.set_msglevel	= tn_usbnet_set_msglevel,
+/* TN End modified by luxj5/860715 20251110 CR/MALBECW-2505 */
 	.get_eeprom_len	= smsc95xx_ethtool_get_eeprom_len,
 	.get_eeprom	= smsc95xx_ethtool_get_eeprom,
 	.set_eeprom	= smsc95xx_ethtool_set_eeprom,
@@ -804,15 +892,33 @@ static int smsc95xx_ioctl(struct net_device *netdev, struct ifreq *rq, int cmd)
 static void smsc95xx_init_mac_address(struct usbnet *dev)
 {
 	u8 addr[ETH_ALEN];
+/* TN Begin modified by luxj5/860715 20251110 CR/MALBECW-2505 */
+	static unsigned long var = 0;
+
+	if (var == 0) {
+		var = tn_kallsyms_lookup_name("platform_get_ethdev_address");
+		if (unlikely(!var)) {
+			netif_dbg(dev, ifup, dev->net, "look up platform_get_ethdev_address failed!\n");
+			return;
+		} else {
+			tn_platform_get_ethdev_address = (platform_get_ethdev_address_t)var;
+		}
+	}
+
+	if (IS_ERR(tn_platform_get_ethdev_address) || !tn_platform_get_ethdev_address) {
+		netif_dbg(dev, ifup, dev->net, "tn_platform_get_ethdev_address is err\n");
+		return;
+	}
 
 	/* maybe the boot loader passed the MAC address in devicetree */
-	if (!platform_get_ethdev_address(&dev->udev->dev, dev->net)) {
+	if (!tn_platform_get_ethdev_address(&dev->udev->dev, dev->net)) {
 		if (is_valid_ether_addr(dev->net->dev_addr)) {
 			/* device tree values are valid so use them */
 			netif_dbg(dev, ifup, dev->net, "MAC address read from the device tree\n");
 			return;
 		}
 	}
+/* TN End modified by luxj5/860715 20251110 CR/MALBECW-2505 */
 
 	/* try reading mac address from EEPROM */
 	if (smsc95xx_read_eeprom(dev, EEPROM_MAC_OFFSET, ETH_ALEN, addr) == 0) {
@@ -1070,11 +1176,13 @@ static int smsc95xx_reset(struct usbnet *dev)
 }
 
 static const struct net_device_ops smsc95xx_netdev_ops = {
-	.ndo_open		= usbnet_open,
-	.ndo_stop		= usbnet_stop,
-	.ndo_start_xmit		= usbnet_start_xmit,
-	.ndo_tx_timeout		= usbnet_tx_timeout,
-	.ndo_change_mtu		= usbnet_change_mtu,
+/* TN Begin modified by luxj5/860715 20251110 CR/MALBECW-2505 */
+	.ndo_open		= tn_usbnet_open,
+	.ndo_stop		= tn_usbnet_stop,
+	.ndo_start_xmit		= tn_usbnet_start_xmit,
+	.ndo_tx_timeout		= tn_usbnet_tx_timeout,
+	.ndo_change_mtu		= tn_usbnet_change_mtu,
+/* TN End modified by luxj5/860715 20251110 CR/MALBECW-2505 */
 	.ndo_get_stats64	= dev_get_tstats64,
 	.ndo_set_mac_address 	= eth_mac_addr,
 	.ndo_validate_addr	= eth_validate_addr,
@@ -1089,7 +1197,9 @@ static void smsc95xx_handle_link_change(struct net_device *net)
 
 	phy_print_status(net->phydev);
 	smsc95xx_mac_update_fullduplex(dev);
-	usbnet_defer_kevent(dev, EVENT_LINK_CHANGE);
+/* TN Begin modified by luxj5/860715 20251110 CR/MALBECW-2505 */
+	tn_usbnet_defer_kevent(dev, EVENT_LINK_CHANGE);
+/* TN End modified by luxj5/860715 20251110 CR/MALBECW-2505 */
 }
 
 static int smsc95xx_bind(struct usbnet *dev, struct usb_interface *intf)
@@ -1098,14 +1208,17 @@ static int smsc95xx_bind(struct usbnet *dev, struct usb_interface *intf)
 	char usb_path[64];
 	int ret, phy_irq;
 	u32 val;
+/* TN Begin modified by luxj5/860715 20251110 CR/MALBECW-2505 */
+	static unsigned long var1 = 0, val2 = 0, val3 = 0;
 
 	printk(KERN_INFO SMSC_CHIPNAME " v" SMSC_DRIVER_VERSION "\n");
 
-	ret = usbnet_get_endpoints(dev, intf);
+	ret = tn_usbnet_get_endpoints(dev, intf);
 	if (ret < 0) {
-		netdev_warn(dev->net, "usbnet_get_endpoints failed: %d\n", ret);
+		netdev_warn(dev->net, "tn_usbnet_get_endpoints failed: %d\n", ret);
 		return ret;
 	}
+/* TN End modified by luxj5/860715 20251110 CR/MALBECW-2505 */
 
 	pdata = kzalloc(sizeof(*pdata), GFP_KERNEL);
 	if (!pdata)
@@ -1137,13 +1250,45 @@ static int smsc95xx_bind(struct usbnet *dev, struct usb_interface *intf)
 	if (ret)
 		goto free_pdata;
 
+/* TN Begin modified by luxj5/860715 20251110 CR/MALBECW-2505 */
+	if (var1 == 0) {
+		var1 = tn_kallsyms_lookup_name("__irq_domain_alloc_fwnode");
+		if (unlikely(!var1)) {
+			netif_dbg(dev, ifup, dev->net, "look up __irq_domain_alloc_fwnode failed!\n");
+			return 0;
+		} else {
+			tn_irq_domain_alloc_fwnode = (__irq_domain_alloc_fwnode_t)var1;
+		}
+	}
+
+	if (IS_ERR(tn_irq_domain_alloc_fwnode) || !tn_irq_domain_alloc_fwnode) {
+		netif_dbg(dev, ifup, dev->net, "tn_irq_domain_alloc_fwnode is err\n");
+		return -ENOMEM;
+	}
+
+	if (val3 == 0) {
+		val3 = tn_kallsyms_lookup_name("irq_domain_free_fwnode");
+		if (unlikely(!val3)) {
+			netif_dbg(dev, ifup, dev->net, "look up irq_domain_free_fwnode failed!\n");
+			return 0;
+		} else {
+			tn_irq_domain_free_fwnode = (irq_domain_free_fwnode_t)val3;
+		}
+	}
+
+	if (IS_ERR(tn_irq_domain_free_fwnode) || !tn_irq_domain_free_fwnode) {
+		netif_dbg(dev, ifup, dev->net, "tn_irq_domain_free_fwnode is err\n");
+		return -ENOMEM;
+	}
+
 	/* create irq domain for use by PHY driver and GPIO consumers */
 	usb_make_path(dev->udev, usb_path, sizeof(usb_path));
-	pdata->irqfwnode = irq_domain_alloc_named_fwnode(usb_path);
+	pdata->irqfwnode = tn_irq_domain_alloc_fwnode(IRQCHIP_FWNODE_NAMED, 0, usb_path, NULL);
 	if (!pdata->irqfwnode) {
 		ret = -ENOMEM;
 		goto free_pdata;
 	}
+/* TN End modified by luxj5/860715 20251110 CR/MALBECW-2505 */
 
 	pdata->irqdomain = irq_domain_create_linear(pdata->irqfwnode,
 						    SMSC95XX_NR_IRQS,
@@ -1160,10 +1305,27 @@ static int smsc95xx_bind(struct usbnet *dev, struct usb_interface *intf)
 		goto remove_irqdomain;
 	}
 
-	pdata->irqchip = dummy_irq_chip;
+/* TN Begin modified by luxj5/860715 20251110 CR/MALBECW-2505 */
+	if (val2 == 0) {
+		val2 = tn_kallsyms_lookup_name("dummy_irq_chip");
+		if (unlikely(!val2)) {
+			netif_dbg(dev, ifup, dev->net, "look up dummy_irq_chip failed!\n");
+			return 0;
+		} else {
+			tn_dummy_irq_chip = (struct irq_chip *)val2;
+		}
+	}
+
+	if (IS_ERR(tn_dummy_irq_chip) || !tn_dummy_irq_chip) {
+		netif_dbg(dev, ifup, dev->net, "tn_dummy_irq_chip is err\n");
+		return -ENOMEM;
+	}
+
+	pdata->irqchip = *tn_dummy_irq_chip;
 	pdata->irqchip.name = SMSC_CHIPNAME;
 	irq_set_chip_and_handler_name(phy_irq, &pdata->irqchip,
 				      handle_simple_irq, "phy");
+/* TN End modified by luxj5/860715 20251110 CR/MALBECW-2505 */
 
 	pdata->mdiobus = mdiobus_alloc();
 	if (!pdata->mdiobus) {
@@ -1252,7 +1414,9 @@ remove_irqdomain:
 	irq_domain_remove(pdata->irqdomain);
 
 free_irqfwnode:
-	irq_domain_free_fwnode(pdata->irqfwnode);
+/* TN Begin modified by luxj5/860715 20251110 CR/MALBECW-2505 */
+	tn_irq_domain_free_fwnode(pdata->irqfwnode);
+/* TN End modified by luxj5/860715 20251110 CR/MALBECW-2505 */
 
 free_pdata:
 	kfree(pdata);
@@ -1262,13 +1426,32 @@ free_pdata:
 static void smsc95xx_unbind(struct usbnet *dev, struct usb_interface *intf)
 {
 	struct smsc95xx_priv *pdata = dev->driver_priv;
+/* TN Begin modified by luxj5/860715 20251110 CR/MALBECW-2505 */
+	static unsigned long var1 = 0;
+	if (var1 == 0) {
+		var1 = tn_kallsyms_lookup_name("irq_domain_free_fwnode");
+		if (unlikely(!var1)) {
+			netif_dbg(dev, ifup, dev->net, "look up irq_domain_free_fwnode failed!\n");
+			return;
+		} else {
+			tn_irq_domain_free_fwnode = (irq_domain_free_fwnode_t)var1;
+		}
+	}
+
+	if (IS_ERR(tn_irq_domain_free_fwnode) || !tn_irq_domain_free_fwnode) {
+		netif_dbg(dev, ifup, dev->net, "tn_irq_domain_free_fwnode is err\n");
+		return ;
+	}
+/* TN End modified by luxj5/860715 20251110 CR/MALBECW-2505 */
 
 	phy_disconnect(dev->net->phydev);
 	mdiobus_unregister(pdata->mdiobus);
 	mdiobus_free(pdata->mdiobus);
 	irq_dispose_mapping(irq_find_mapping(pdata->irqdomain, PHY_HWIRQ));
 	irq_domain_remove(pdata->irqdomain);
-	irq_domain_free_fwnode(pdata->irqfwnode);
+/* TN Begin modified by luxj5/860715 20251110 CR/MALBECW-2505 */
+	tn_irq_domain_free_fwnode(pdata->irqfwnode);
+/* TN End modified by luxj5/860715 20251110 CR/MALBECW-2505 */
 	netif_dbg(dev, ifdown, dev->net, "free pdata\n");
 	kfree(pdata);
 }
@@ -1495,12 +1678,14 @@ static int smsc95xx_suspend(struct usb_interface *intf, pm_message_t message)
 
 	pdata->pm_task = current;
 
-	ret = usbnet_suspend(intf, message);
+/* TN Begin modified by luxj5/860715 20251110 CR/MALBECW-2505 */
+	ret = tn_usbnet_suspend(intf, message);
 	if (ret < 0) {
-		netdev_warn(dev->net, "usbnet_suspend error\n");
+		netdev_warn(dev->net, "tn_usbnet_suspend error\n");
 		pdata->pm_task = NULL;
 		return ret;
 	}
+/* TN End modified by luxj5/860715 20251110 CR/MALBECW-2505 */
 
 	if (pdata->suspend_flags) {
 		netdev_warn(dev->net, "error during last resume\n");
@@ -1735,7 +1920,9 @@ done:
 	 * in system sleep
 	 */
 	if (ret && PMSG_IS_AUTO(message))
-		usbnet_resume(intf);
+/* TN Begin modified by luxj5/860715 20251110 CR/MALBECW-2505 */
+		tn_usbnet_resume(intf);
+/* TN End modified by luxj5/860715 20251110 CR/MALBECW-2505 */
 
 	pdata->pm_task = NULL;
 	return ret;
@@ -1787,9 +1974,11 @@ static int smsc95xx_resume(struct usb_interface *intf)
 
 	phy_init_hw(pdata->phydev);
 
-	ret = usbnet_resume(intf);
+/* TN Begin modified by luxj5/860715 20251110 CR/MALBECW-2505 */
+	ret = tn_usbnet_resume(intf);
 	if (ret < 0)
-		netdev_warn(dev->net, "usbnet_resume error\n");
+		netdev_warn(dev->net, "tn_usbnet_resume error\n");
+/* TN End modified by luxj5/860715 20251110 CR/MALBECW-2505 */
 
 done:
 	pdata->pm_task = NULL;
@@ -1891,8 +2080,9 @@ static int smsc95xx_rx_fixup(struct usbnet *dev, struct sk_buff *skb)
 			if (dev->net->features & NETIF_F_RXCSUM)
 				smsc95xx_rx_csum_offload(ax_skb);
 			skb_trim(ax_skb, ax_skb->len - 4); /* remove fcs */
-
-			usbnet_skb_return(dev, ax_skb);
+/* TN Begin modified by luxj5/860715 20251110 CR/MALBECW-2505 */
+			tn_usbnet_skb_return(dev, ax_skb);
+/* TN End modified by luxj5/860715 20251110 CR/MALBECW-2505 */
 		}
 
 		skb_pull(skb, size);
@@ -2123,16 +2313,42 @@ MODULE_DEVICE_TABLE(usb, products);
 static struct usb_driver smsc95xx_driver = {
 	.name		= "smsc95xx",
 	.id_table	= products,
-	.probe		= usbnet_probe,
+/* TN Begin modified by luxj5/860715 20251110 CR/MALBECW-2505 */
+	.probe		= tn_usbnet_probe,
+/* TN End modified by luxj5/860715 20251110 CR/MALBECW-2505 */
 	.suspend	= smsc95xx_suspend,
 	.resume		= smsc95xx_resume,
 	.reset_resume	= smsc95xx_reset_resume,
-	.disconnect	= usbnet_disconnect,
+/* TN Begin modified by luxj5/860715 20251110 CR/MALBECW-2505 */
+	.disconnect	= tn_usbnet_disconnect,
+/* TN End modified by luxj5/860715 20251110 CR/MALBECW-2505 */
 	.disable_hub_initiated_lpm = 1,
 	.supports_autosuspend = 1,
+
 };
 
-module_usb_driver(smsc95xx_driver);
+/* TN Begin modified by luxj5/860715 20251110 CR/MALBECW-2505 */
+static int __init smsc95xx_init(void) {
+	int ret = 0;
+
+#ifdef CONFIG_KPROBES
+	ret = tn_get_kallsyms();
+	if (unlikely(ret)) {
+		pr_err("%s: tn_get_kallsyms failed!\n", __func__);
+	}
+#endif
+    return usb_register(&smsc95xx_driver);
+}
+
+static void __exit smsc95xx_exit(void) {
+    usb_deregister(&smsc95xx_driver);
+}
+
+module_init(smsc95xx_init);
+module_exit(smsc95xx_exit);
+
+// module_usb_driver(smsc95xx_driver);
+/* TN End modified by luxj5/860715 20251110 CR/MALBECW-2505 */
 
 MODULE_AUTHOR("Nancy Lin");
 MODULE_AUTHOR("Steve Glendinning <steve.glendinning@shawell.net>");

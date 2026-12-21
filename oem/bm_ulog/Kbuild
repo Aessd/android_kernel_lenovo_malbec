@@ -1,0 +1,6 @@
+ifdef CONFIG_BM_ADSP_ULOG
+	ULOG_OBJS += bm_adsp_ulog.o
+endif
+
+obj-$(CONFIG_BM_ADSP_ULOG) += oem_bm_adsp_ulog.o
+oem_bm_adsp_ulog-y := $(ULOG_OBJS)

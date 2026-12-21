@@ -5,6 +5,12 @@
 
 menu "Misc devices"
 
+config TINNO_KALLSYMS
+	default m
+	tristate "TINNO kallsyms, other module can find some hide abi with this module"
+	help
+	 This option enables support find hide ABI.
+
 config SENSORS_LIS3LV02D
 	tristate
 	depends on INPUT

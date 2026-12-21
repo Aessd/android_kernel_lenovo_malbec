@@ -1,0 +1,47 @@
+config OEM_PROJECT
+	bool "Enable oem project config"
+	default n
+	help
+	  enable oem project config.
+
+config PROJECT_MALBEC
+	bool "oem project malbec"
+	default n
+	help
+	  config oem project name.
+
+config OEM_DEVINFO
+	tristate "oem_devinfo"
+	depends on PROJECT_MALBEC
+	default m
+	help
+	  support oem_devinfo
+
+config OEM_HALL_SENSOR
+	tristate "oem_hall_sensor"
+	default n
+	help
+	  support oem_hall_sensor
+
+config OEM_TOUCH
+	tristate "oem_touch"
+	default m
+	help
+	  support oem_touch
+
+config BM_ADSP_ULOG
+	tristate "BM adsp log Interface Driver for QTI PMIC"
+	depends on QTI_PMIC_GLINK
+	help
+	  Say Y here to enable Qualcomm Technologies
+	  To compile the driver as a module, choose M here: the module will be
+	  called bm_adsp_ulog.
+
+config LENOVO_KEYBOARD
+	tristate "Lenovo Keypad Support"
+	default m
+	help
+	  Say Y here if you want to use the keypad.
+	  If unuse, say N.
+	  To compile this driver as a module, choose M here: the
+	  module will be called.
